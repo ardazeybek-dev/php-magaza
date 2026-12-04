@@ -1,0 +1,152 @@
+CREATE TABLE IF NOT EXISTS kategoriler (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  ust_id INT UNSIGNED NULL,
+  ad VARCHAR(120) NOT NULL,
+  slug VARCHAR(140) NOT NULL UNIQUE,
+  sira INT NOT NULL DEFAULT 0,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  KEY ust_sira (ust_id, sira),
+  CONSTRAINT kategori_ust FOREIGN KEY (ust_id) REFERENCES kategoriler (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS urunler (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  kategori_id INT UNSIGNED NULL,
+  satis ENUM('perakende','horeca') NOT NULL DEFAULT 'perakende',
+  ad VARCHAR(200) NOT NULL,
+  grup VARCHAR(120) NOT NULL DEFAULT '',
+  slug VARCHAR(220) NOT NULL UNIQUE,
+  kod VARCHAR(60) NULL UNIQUE,
+  barkod VARCHAR(40) NOT NULL DEFAULT '',
+  kisa VARCHAR(2000) NOT NULL DEFAULT '',
+  aciklama MEDIUMTEXT NOT NULL,
+  gramaj VARCHAR(60) NOT NULL DEFAULT '',
+  ambalaj VARCHAR(120) NOT NULL DEFAULT '',
+  fiyat DECIMAL(10,2) NULL DEFAULT NULL,
+  eski_fiyat DECIMAL(10,2) NULL DEFAULT NULL,
+  desi DECIMAL(6,2) NOT NULL DEFAULT 1.00,
+  stok INT NULL DEFAULT NULL,
+  one_cikan TINYINT(1) NOT NULL DEFAULT 0,
+  sira INT NOT NULL DEFAULT 0,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  xml_kaynak TINYINT(1) NOT NULL DEFAULT 0,
+  xml_gorsel_izi CHAR(40) NOT NULL DEFAULT '',
+  guncelleme DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY satis_sira (satis, aktif, sira),
+  KEY kategori (kategori_id),
+  KEY grup (grup),
+  CONSTRAINT urun_kategori FOREIGN KEY (kategori_id) REFERENCES kategoriler (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS urun_gorselleri (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  urun_id INT UNSIGNED NOT NULL,
+  gorsel CHAR(24) NOT NULL,
+  sira INT NOT NULL DEFAULT 0,
+  KEY urun_sira (urun_id, sira),
+  CONSTRAINT gorsel_urun FOREIGN KEY (urun_id) REFERENCES urunler (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS uyeler (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tur ENUM('bireysel','kurumsal') NOT NULL DEFAULT 'bireysel',
+  ad_soyad VARCHAR(120) NOT NULL,
+  eposta VARCHAR(190) NOT NULL UNIQUE,
+  telefon VARCHAR(30) NOT NULL DEFAULT '',
+  parola_ozeti VARCHAR(255) NOT NULL,
+  firma_unvan VARCHAR(200) NOT NULL DEFAULT '',
+  firma_turu VARCHAR(60) NOT NULL DEFAULT '',
+  vergi_dairesi VARCHAR(120) NOT NULL DEFAULT '',
+  vergi_no VARCHAR(20) NOT NULL DEFAULT '',
+  il VARCHAR(40) NOT NULL DEFAULT '',
+  ilce VARCHAR(60) NOT NULL DEFAULT '',
+  adres VARCHAR(500) NOT NULL DEFAULT '',
+  horeca ENUM('yok','bekliyor','onayli','red') NOT NULL DEFAULT 'yok',
+  ileti_izni TINYINT(1) NOT NULL DEFAULT 0,
+  son_giris DATETIME NULL,
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY horeca (horeca)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS siparisler (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  no VARCHAR(24) NOT NULL UNIQUE,
+  erisim CHAR(32) NOT NULL,
+  uye_id INT UNSIGNED NULL,
+  durum ENUM('odeme_bekliyor','odendi','hazirlaniyor','kargoda','teslim','iptal','iade') NOT NULL DEFAULT 'odeme_bekliyor',
+  odeme ENUM('kart','havale') NOT NULL DEFAULT 'kart',
+  ad_soyad VARCHAR(120) NOT NULL,
+  eposta VARCHAR(190) NOT NULL,
+  telefon VARCHAR(30) NOT NULL,
+  il VARCHAR(40) NOT NULL,
+  ilce VARCHAR(60) NOT NULL,
+  adres VARCHAR(500) NOT NULL,
+  fatura_tur ENUM('bireysel','kurumsal') NOT NULL DEFAULT 'bireysel',
+  fatura_ad VARCHAR(200) NOT NULL,
+  tc_no VARCHAR(11) NOT NULL DEFAULT '',
+  vergi_dairesi VARCHAR(120) NOT NULL DEFAULT '',
+  vergi_no VARCHAR(20) NOT NULL DEFAULT '',
+  fatura_adres VARCHAR(500) NOT NULL DEFAULT '',
+  musteri_notu VARCHAR(500) NOT NULL DEFAULT '',
+  ara_toplam DECIMAL(10,2) NOT NULL,
+  kargo DECIMAL(10,2) NOT NULL DEFAULT 0,
+  toplam DECIMAL(10,2) NOT NULL,
+  desi DECIMAL(8,2) NOT NULL DEFAULT 0,
+  kargo_firma VARCHAR(60) NOT NULL DEFAULT '',
+  takip_no VARCHAR(60) NOT NULL DEFAULT '',
+  takip_adresi VARCHAR(300) NOT NULL DEFAULT '',
+  geliver_id VARCHAR(64) NOT NULL DEFAULT '',
+  etiket_adresi VARCHAR(300) NOT NULL DEFAULT '',
+  odeme_kayit VARCHAR(300) NOT NULL DEFAULT '',
+  panel_notu VARCHAR(5000) NOT NULL DEFAULT '',
+  ip VARCHAR(45) NOT NULL DEFAULT '',
+  olusturma DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  odeme_zamani DATETIME NULL,
+  KEY durum_tarih (durum, olusturma),
+  KEY uye (uye_id),
+  CONSTRAINT siparis_uye FOREIGN KEY (uye_id) REFERENCES uyeler (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS siparis_kalemleri (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  siparis_id INT UNSIGNED NOT NULL,
+  urun_id INT UNSIGNED NULL,
+  ad VARCHAR(200) NOT NULL,
+  kod VARCHAR(60) NOT NULL DEFAULT '',
+  birim_fiyat DECIMAL(10,2) NOT NULL,
+  adet INT UNSIGNED NOT NULL,
+  desi DECIMAL(6,2) NOT NULL DEFAULT 0,
+  KEY siparis (siparis_id),
+  CONSTRAINT kalem_siparis FOREIGN KEY (siparis_id) REFERENCES siparisler (id) ON DELETE CASCADE,
+  CONSTRAINT kalem_urun FOREIGN KEY (urun_id) REFERENCES urunler (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS kargo_kademeleri (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  desi_ust DECIMAL(6,2) NOT NULL UNIQUE,
+  ucret DECIMAL(10,2) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS olaylar (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tur VARCHAR(30) NOT NULL,
+  ozet VARCHAR(500) NOT NULL,
+  zaman DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY tur_zaman (tur, zaman)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci
+;
+
+CREATE TABLE IF NOT EXISTS kampanyalar (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  yer ENUM('ana','urunler') NOT NULL DEFAULT 'ana',
+  baslik VARCHAR(160) NOT NULL,
+  dugme VARCHAR(40) NOT NULL DEFAULT '',
+  baglanti VARCHAR(255) NOT NULL DEFAULT '',
+  gorsel CHAR(24) NOT NULL,
+  gorsel_mobil CHAR(24) NULL,
+  baslangic DATE NULL,
+  bitis DATE NULL,
+  sira INT NOT NULL DEFAULT 0,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  KEY yer_sira (yer, aktif, sira)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci

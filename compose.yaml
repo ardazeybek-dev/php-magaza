@@ -1,0 +1,33 @@
+# Yerel geliştirme: PHP 8.2 + MariaDB. Mağaza http://localhost:8201, panel /yonetim
+name: php-magaza
+
+services:
+  vt:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${VT_ROOT_PAROLA}
+      VT_KULLANICI: ${VT_KULLANICI}
+      VT_PAROLA: ${VT_PAROLA}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_turkish_ci
+    volumes:
+      - vt-veri:/var/lib/mysql
+      - ./docker/mariadb/00-olustur.sh:/docker-entrypoint-initdb.d/00-olustur.sh:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  php:
+    build: { context: ., dockerfile: docker/php/Dockerfile, args: { PHP_SURUM: "8.2" } }
+    volumes:
+      - .:/proje
+    depends_on:
+      vt:
+        condition: service_healthy
+    restart: unless-stopped
+    ports: ["8201:8001"]
+
+volumes:
+  vt-veri:

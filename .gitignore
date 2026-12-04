@@ -1,0 +1,6 @@
+.env
+**/ayar.php
+**/gunluk/
+**/public/yuklenen/
+*.zip
+node_modules/

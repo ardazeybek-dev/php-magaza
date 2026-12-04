@@ -1,0 +1,33 @@
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+ErrorDocument 404 /index.php
+
+<FilesMatch "\.(sql|env|ini|log|md|bak|zip|gz|tar|sh)$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  <FilesMatch "\.(woff2|webp|jpg|png|svg|css|js)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript image/svg+xml application/xml application/json
+</IfModule>
+
+RewriteEngine On
+
+# Canlıda HTTPS'e yönlendir (yerel adresler hariç). PayTR bildirim adresi panelde https olarak girilmeli: 301 POST gövdesini düşürür.
+RewriteCond %{HTTPS} off
+RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+# Panel: uzantısız adresler
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{DOCUMENT_ROOT}/$1.php -f
+RewriteRule ^(yonetim/.+?)/?$ $1.php [L]
+
+# Vitrin: dosya olmayan her adres tek giriş noktasına
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.php [L]
