@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  end-to-end:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the store
+        run: |
+          bash araclar/yerel-kur.sh
+          docker compose up -d --build --wait
+          docker compose exec -T php sh -c 'mkdir -p demo/gunluk demo/public/yuklenen && chown -R www-data:www-data demo/gunluk demo/public/yuklenen'
+      - name: PHP syntax
+        run: docker compose exec -T php sh -c 'find cekirdek demo araclar -name "*.php" -print0 | xargs -0 -n1 php -l | grep -v "^No syntax errors" && exit 1 || exit 0'
+      - name: Tables and demo data
+        run: |
+          docker compose exec -T -u www-data php php araclar/kur.php
+          docker compose exec -T -u www-data php php araclar/demo-tohum.php
+      - name: Cart, order, payment, email, SMS, HORECA
+        run: bash araclar/akis-testi.sh
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 80

@@ -49,8 +49,11 @@ ok "$(curl -s -d "merchant_oid=$NO&status=success&total_amount=75500&payment_amo
 ok "$(curl -s -d "merchant_oid=$NO&status=success&total_amount=75500&payment_amount=75500&payment_type=card&test_mode=1" --data-urlencode "hash=$H" "$A/odeme/bildirim")" OK "tekrar gelen bildirim OK"
 ok "$(sql "SELECT CONCAT(s.durum,'|',u.stok) FROM siparisler s JOIN urunler u ON u.id=$URUN WHERE s.no='$NO'")" 'odendi|0' "stoktan fazla adette de ödendi, stok 0'da durdu (1 - 3)"
 ok "$(grep -c "^Konu: .*$NO" demo/gunluk/eposta.log 2>/dev/null)" 2 "ödeme e-postası müşteriye ve mağazaya bir kez gitti (yerelde eposta_dosyaya)"
-ok "$(grep "$NO" demo/gunluk/sms.log 2>/dev/null | grep -vc 'uyuşmuyor')" 2 "ödeme SMS'i müşteriye ve mağazaya bir kez gitti (yerelde sms dosyaya)"
+ok "$(grep "$NO" demo/gunluk/sms.log 2>/dev/null | grep -vcE 'uyuşmuyor|Stok yetmedi')" 2 "ödeme SMS'i müşteriye ve mağazaya bir kez gitti (yerelde sms dosyaya)"
 ok "$(grep "$NO" demo/gunluk/sms.log | grep -c ' 5321234567 ')" 1 "müşteri numarası 5XXXXXXXXX biçiminde"
+
+ok "$(grep -c "^Konu: Stok yetmedi" demo/gunluk/eposta.log)" 1 "stoktan fazla satış mağazaya bir kez bildirildi"
+ok "$(grep "$NO" demo/gunluk/eposta.log | grep -c '3 istendi, 1 vardı')" 1 "bildirimde eksik adet yazıyor"
 
 echo "4) Sonuç sayfası"
 E=$(sql "SELECT erisim FROM siparisler WHERE no='$NO'")
@@ -74,6 +77,20 @@ sql "UPDATE uyeler SET horeca='onayli' WHERE eposta='$EP'"
 ok "$(curl -s -o /dev/null -w '%{http_code}' -b "$K2" "$A/urun/$HS")" 200 "onaylı üye HORECA ürününü görür"
 ok "$(curl -s -b "$K2" "$A/horeca" | grep -c 'class="horeca-urun"')" 2 "onaylı üyeye 2 ürün ailesi listelenir"
 ok "$(curl -s -b "$K2" "$A/urun/$HS" | grep -c 'class="fiyat"')" 0 "HORECA ürününde fiyat yok"
+
+echo "6) Panelden iptal"
+K3=$(mktemp)
+YP=$(openssl rand -hex 12)
+MSYS_NO_PATHCONV=1 docker compose exec -T -u www-data php php araclar/yonetici.php akistesti "$YP" > /dev/null
+T=$(csrf_oku "$K3" /yonetim/giris)
+curl -s -o /dev/null -b "$K3" -c "$K3" -d "csrf=$T&kullanici=akistesti&parola=$YP" "$A/yonetim/giris"
+SID=$(sql "SELECT id FROM siparisler WHERE no='$NO'")
+T=$(csrf_oku "$K3" "/yonetim/siparisler?id=$SID")
+curl -s -o /dev/null -b "$K3" -c "$K3" -d "csrf=$T&islem=kaydet&durum=iptal" "$A/yonetim/siparisler?id=$SID"
+ok "$(sql "SELECT durum FROM siparisler WHERE id=$SID")" iptal "ödenmiş sipariş panelden iptal edildi"
+ok "$(curl -s -b "$K3" -c "$K3" "$A/yonetim/siparisler?id=$SID" | grep -c 'Stok kendiliğinden artmaz')" 1 "iptalde stok hatırlatması çıkıyor"
+sql "DELETE FROM yoneticiler WHERE kullanici_adi='akistesti'"
+rm -f "$K3"
 
 sql "UPDATE urunler SET stok = NULL WHERE id = $URUN"
 rm -f "$K" "$K2"
