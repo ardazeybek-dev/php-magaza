@@ -171,13 +171,14 @@ function sepet_urun_sayisi(): int
 
 /**
  * Sepeti veritabanındaki güncel fiyatla hesaplar. Satılamayan ürünler sepetten düşer.
- * Dönen: ['kalemler' => [...], 'ara_toplam', 'desi', 'kargo', 'toplam', 'bedava_kalan', 'dusenler' => [ad...]]
+ * Dönen: ['kalemler' => [...], 'ara_toplam', 'desi', 'kargo', 'toplam', 'bedava_kalan', 'dusenler' => [ad...], 'azalanlar' => ['ad' => kalan adet]]
  */
 function sepet_hesapla(): array
 {
     $ham = sepet_ham();
     $kalemler = [];
     $dusenler = [];
+    $azalanlar = [];
     if ($ham !== []) {
         $idler = array_map('intval', array_keys($ham));
         $yer = implode(',', array_fill(0, count($idler), '?'));
@@ -200,6 +201,7 @@ function sepet_hesapla(): array
             $adet = (int) $adet;
             if ($u['stok'] !== null && $adet > (int) $u['stok']) {
                 $adet = (int) $u['stok'];
+                $azalanlar[$u['ad']] = $adet;
                 sepet_adet_yaz((int) $id, $adet);
             }
             $fiyat = (float) urun_fiyati($u);
@@ -217,8 +219,31 @@ function sepet_hesapla(): array
         'kalemler' => $kalemler, 'ara_toplam' => $ara, 'desi' => $desi, 'kargo' => $kargo,
         'toplam' => round($ara + $kargo, 2),
         'bedava_kalan' => ($esik > 0 && $ara < $esik) ? round($esik - $ara, 2) : 0.0,
-        'dusenler' => $dusenler,
+        'dusenler' => $dusenler, 'azalanlar' => $azalanlar,
     ];
+}
+
+/** Hesaplanırken sepette değişen varsa müşteriye söylenecek cümle, yoksa boş metin. */
+function sepet_uyarisi(array $hesap): string
+{
+    $cumle = [];
+    if ($hesap['dusenler'] !== []) {
+        $cumle[] = 'Satıştan kalkan ürünler sepetinizden çıkarıldı: ' . implode(', ', $hesap['dusenler']) . '.';
+    }
+    foreach ($hesap['azalanlar'] as $ad => $kalan) {
+        $cumle[] = $ad . ': stokta ' . $kalan . ' adet kaldı, sepetinizdeki adet buna indirildi.';
+    }
+    return implode(' ', $cumle);
+}
+
+/**
+ * Müşterinin gördüğü sipariş özetinin izi. Ödeme formuyla gidip gelir: arada fiyat, stok, kargo ya da
+ * başka sekmede sepet değiştiyse iz tutmaz ve onaylanmamış içerikle sipariş yazılmaz.
+ */
+function sepet_izi(array $hesap): string
+{
+    $satirlar = array_map(static fn (array $k): array => [(int) $k['urun']['id'], (int) $k['adet'], number_format($k['birim'], 2, '.', '')], $hesap['kalemler']);
+    return substr(hash('sha256', json_encode([$satirlar, number_format($hesap['kargo'], 2, '.', '')], JSON_THROW_ON_ERROR)), 0, 16);
 }
 
 // ---------- Kargo ----------

@@ -121,7 +121,7 @@ FIYAT=$(sql "SELECT fiyat FROM urunler WHERE id = $URUN")
 siparis_say() { sql "SELECT COUNT(*) FROM siparisler WHERE eposta='ozet@ornek.com'"; }
 sql "DELETE FROM siparisler WHERE eposta='ozet@ornek.com'"
 sql "UPDATE urunler SET stok = 5 WHERE id = $URUN"
-curl -s -o /dev/null -b "$K" -c "$K" -d "csrf=$(csrf /sepet)&islem=ekle&urun=$URUN&adet=3" "$A/sepet"
+curl -s -o /dev/null -b "$K" -c "$K" -d "csrf=$(csrf /urun/cilek-receli-380-gr)&islem=ekle&urun=$URUN&adet=3" "$A/sepet"
 T=$(odeme_alanlari)
 sql "UPDATE urunler SET fiyat = fiyat + 50 WHERE id = $URUN"
 S=$(curl -s -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme")
@@ -141,6 +141,10 @@ curl -s -o /dev/null -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme"
 ok "$(curl -s -b "$K" -c "$K" "$A/sepet" | grep -c 'Satıştan kalkan ürünler sepetinizden çıkarıldı')" 1 "biten ürün sepetten düşünce nedeni yazıyor"
 sql "UPDATE urunler SET fiyat = $FIYAT WHERE id = $URUN"
 sql "DELETE FROM siparisler WHERE eposta='ozet@ornek.com'"
+
+echo "9) Tedarikçi XML'indeki sayılar"
+xml_sayi() { MSYS_NO_PATHCONV=1 docker compose exec -T -u www-data php php -r 'require "cekirdek/magaza/xml.php"; foreach (array_slice($argv, 1) as $a) { $c[] = xml_sayi($a); } echo implode(" ", $c);' -- "$@"; }
+ok "$(xml_sayi 12.90 12,90 1.250,50 1,250.50 '1250,5 TL' 12.9000 yok '')" '12.9 12.9 1250.5 1250.5 1250.5 12.9 0 0' "virgüllü fiyat kuruşunu ve binliğini kaybetmiyor"
 
 sql "UPDATE urunler SET stok = NULL WHERE id = $URUN"
 rm -f "$K" "$K2"

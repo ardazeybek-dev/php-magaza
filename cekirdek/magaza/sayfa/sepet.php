@@ -35,6 +35,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $mesaj = 'Ürün sepetten çıkarıldı.';
     }
     $hesap = sepet_hesapla();
+    $mesaj = trim($mesaj . ' ' . sepet_uyarisi($hesap));
     if (json_istegi_mi()) {
         json_yanit(['ok' => $tamam, 'mesaj' => $mesaj, 'adet' => sepet_urun_sayisi(), 'ara_toplam' => fiyat_yaz($hesap['ara_toplam']), 'ara_toplam_sayi' => (float) $hesap['ara_toplam']], $tamam ? 200 : 422);
     }
@@ -44,8 +45,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $hesap = sepet_hesapla();
-if ($hesap['dusenler'] !== []) {
-    bildirim('Satıştan kalkan ürünler sepetinizden çıkarıldı: ' . implode(', ', $hesap['dusenler']), 'hata');
+if (sepet_uyarisi($hesap) !== '') {
+    bildirim(sepet_uyarisi($hesap), 'hata');
 }
 vitrin_ust(['baslik' => 'Sepetim | ' . magaza('marka'), 'yol' => '/sepet', 'noindex' => true, 'govde' => 'sayfa-sepet']);
 ?>

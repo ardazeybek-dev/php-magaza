@@ -48,7 +48,7 @@ docker compose exec -u www-data php php araclar/yonetici.php admin your-password
 
 Store: http://localhost:8201 — Admin: http://localhost:8201/yonetim
 
-End-to-end test (cart → order → payment notification → email/SMS → HORECA, 35 checks):
+End-to-end test (cart → order → payment notification → email/SMS → HORECA, 47 checks):
 
 ```bash
 bash araclar/akis-testi.sh

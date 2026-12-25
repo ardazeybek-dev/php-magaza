@@ -3,7 +3,11 @@ declare(strict_types=1);
 
 // Teslimat + fatura bilgisi + sözleşme onayı → sipariş yazılır → kartla ödeme ya da havale.
 $hesap = sepet_hesapla();
+$sepetUyarisi = sepet_uyarisi($hesap);
 if ($hesap['kalemler'] === []) {
+    if ($sepetUyarisi !== '') {
+        bildirim($sepetUyarisi, 'hata');
+    }
     yonlendir('/sepet');
 }
 $yontemler = [];
@@ -71,6 +75,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (!isset($yontemler[$v['odeme']])) { $hatalar['odeme'] = 'Ödeme yöntemi seçin.'; }
     if (empty($_POST['sozlesme'])) { $hatalar['sozlesme'] = 'Devam etmek için ön bilgilendirme formunu ve mesafeli satış sözleşmesini onaylayın.'; }
 
+    // Müşteri neyi onayladıysa sipariş odur: özet değiştiyse yenisini görüp yeniden onaylar.
+    if (!hash_equals(sepet_izi($hesap), (string) ($_POST['ozet'] ?? ''))) {
+        $hatalar['ozet'] = 'Sepetiniz az önce değişti. Aşağıdaki güncel özeti kontrol edip yeniden onaylayın.';
+    }
+
     if ($hatalar === []) {
         $siparis = siparis_olustur($hesap, $v, $v['odeme']);
         olay_yaz('siparis', $siparis['no'] . ' oluşturuldu, ' . $v['odeme'] . ', ' . $siparis['toplam']);
@@ -95,10 +104,12 @@ vitrin_ust(['baslik' => 'Siparişi tamamla | ' . magaza('marka'), 'yol' => '/ode
       <?= iletisim_dugmeleri('Sipariş vermek istiyorum') ?>
     </div>
   <?php else: ?>
-  <?php if ($hatalar !== []): ?><p class="bildirim bildirim-hata" role="alert">Lütfen işaretli alanları düzeltin.</p><?php endif; ?>
+  <?php if (isset($hatalar['ozet']) || $sepetUyarisi !== ''): ?><p class="bildirim bildirim-hata" role="alert"><?= e(trim(($hatalar['ozet'] ?? '') . ' ' . $sepetUyarisi)) ?></p><?php endif; ?>
+  <?php if (array_diff_key($hatalar, ['ozet' => 1]) !== []): ?><p class="bildirim bildirim-hata" role="alert">Lütfen işaretli alanları düzeltin.</p><?php endif; ?>
   <?php if (!$uye): ?><p class="odeme-uye">Üye misiniz? <a href="/giris?donus=/odeme">Giriş yapın</a>, bilgileriniz dolu gelsin. Üye olmadan da devam edebilirsiniz.</p><?php endif; ?>
   <form method="post" action="/odeme" class="odeme-form" novalidate>
     <?= csrf_alan() ?>
+    <input type="hidden" name="ozet" value="<?= e(sepet_izi($hesap)) ?>">
     <fieldset>
       <legend>Teslimat bilgileri</legend>
       <div class="alan"><label for="ad_soyad">Ad soyad</label><input id="ad_soyad" name="ad_soyad" autocomplete="name" required maxlength="120" value="<?= e($v['ad_soyad']) ?>"<?= $hataIz('ad_soyad') ?>><?= $hata('ad_soyad') ?></div>

@@ -173,6 +173,21 @@ function xml_indir(string $adres, int $enBuyuk, int $sure = 60): string
     return $veri;
 }
 
+/**
+ * XML'deki sayı: "12.90", "12,90", "1.250,50", "1,250.50". Doğrudan (float) "12,90"ı 12, "1.250,50"yi 1,25 okurdu.
+ * İki ayraç da varsa sondaki kuruş ayracıdır. Sayı değilse 0 döner; fiyatı 0 olan ürün satışa çıkmaz.
+ */
+function xml_sayi(string $metin): float
+{
+    $temiz = (string) preg_replace('/[^\d.,-]/', '', $metin);
+    $virgul = strrpos($temiz, ',');
+    $nokta = strrpos($temiz, '.');
+    if ($virgul !== false) {
+        $temiz = $nokta !== false && $nokta > $virgul ? str_replace(',', '', $temiz) : str_replace(['.', ','], ['', '.'], $temiz);
+    }
+    return is_numeric($temiz) ? (float) $temiz : 0.0;
+}
+
 /** XML'i ürün dizisine çevirir. */
 function xml_urunleri_oku(string $icerik): array
 {
@@ -196,8 +211,8 @@ function xml_urunleri_oku(string $icerik): array
                 $resimler[] = $adres;
             }
         }
-        $fiyat = (float) $u->Fiyat;
-        $indirim = (float) $u->Indirim;
+        $fiyat = xml_sayi((string) $u->Fiyat);
+        $indirim = xml_sayi((string) $u->Indirim);
         $liste[] = [
             'kod' => mb_substr($kod, 0, 60),
             'barkod' => mb_substr(trim((string) $u->Barkod), 0, 40),
@@ -208,10 +223,10 @@ function xml_urunleri_oku(string $icerik): array
             'fiyat' => ($indirim > 0 && $indirim < $fiyat) ? $indirim : $fiyat,
             'eski_fiyat' => ($indirim > 0 && $indirim < $fiyat) ? $fiyat : null,
             // Kdv=0: fiyat KDV dahil. Başka değer gelirse KDV eklenir.
-            'kdv' => (float) $u->Kdv,
-            'stok' => max(0, (int) $u->Stok),
+            'kdv' => xml_sayi((string) $u->Kdv),
+            'stok' => max(0, (int) xml_sayi((string) $u->Stok)),
             'aktif' => (string) $u->Durum === '1' ? 1 : 0,
-            'desi' => max(0.01, (float) $u->Desi ?: 1),
+            'desi' => max(0.01, xml_sayi((string) $u->Desi) ?: 1),
             'aciklama' => (string) $u->Aciklama,
             'resimler' => $resimler,
         ];
