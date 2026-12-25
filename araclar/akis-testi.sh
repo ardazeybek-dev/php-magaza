@@ -89,6 +89,27 @@ T=$(csrf_oku "$K3" "/yonetim/siparisler?id=$SID")
 curl -s -o /dev/null -b "$K3" -c "$K3" -d "csrf=$T&islem=kaydet&durum=iptal" "$A/yonetim/siparisler?id=$SID"
 ok "$(sql "SELECT durum FROM siparisler WHERE id=$SID")" iptal "ödenmiş sipariş panelden iptal edildi"
 ok "$(curl -s -b "$K3" -c "$K3" "$A/yonetim/siparisler?id=$SID" | grep -c 'Stok kendiliğinden artmaz')" 1 "iptalde stok hatırlatması çıkıyor"
+
+echo "7) Sahip sayfadayken gelen ödeme"
+ode() { curl -s -d "merchant_oid=$1&status=success&total_amount=$2&payment_amount=$2&payment_type=card&test_mode=1" --data-urlencode "hash=$(imza "$1" success "$2")" "$A/odeme/bildirim"; }
+kaydet() { curl -s -o /dev/null -b "$K3" -c "$K3" -d "csrf=$(csrf_oku "$K3" "/yonetim/siparisler?id=$1")&islem=kaydet&$2" "$A/yonetim/siparisler?id=$1"; }
+satir() { sql "SELECT CONCAT(s.durum,'|',s.panel_notu,'|',u.stok) FROM siparisler s JOIN urunler u ON u.id=$URUN WHERE s.id=$1"; }
+sql "UPDATE urunler SET stok = 10 WHERE id = $URUN"
+NO2=AKIS$RANDOM$RANDOM
+sql "INSERT INTO siparisler (no, erisim, odeme, ad_soyad, eposta, telefon, il, ilce, adres, fatura_tur, fatura_ad, tc_no, vergi_dairesi, vergi_no, fatura_adres, musteri_notu, ara_toplam, kargo, toplam, desi, ip) SELECT '$NO2', erisim, odeme, ad_soyad, eposta, telefon, il, ilce, adres, fatura_tur, fatura_ad, tc_no, vergi_dairesi, vergi_no, fatura_adres, musteri_notu, ara_toplam, kargo, toplam, desi, ip FROM siparisler WHERE id=$SID"
+SID2=$(sql "SELECT id FROM siparisler WHERE no='$NO2'")
+sql "INSERT INTO siparis_kalemleri (siparis_id, urun_id, ad, kod, birim_fiyat, adet, desi) SELECT $SID2, urun_id, ad, kod, birim_fiyat, adet, desi FROM siparis_kalemleri WHERE siparis_id=$SID"
+kaydet "$SID2" 'onceki=odeme_bekliyor&durum=hazirlaniyor'
+ok "$(satir "$SID2")" 'odeme_bekliyor||10' "ödenmemiş sipariş stok düşmeden hazırlanıyor yapılamaz"
+ode "$NO2" 75500 > /dev/null
+kaydet "$SID2" 'onceki=odeme_bekliyor&durum=odeme_bekliyor&panel_notu=kapida+ara'
+ok "$(satir "$SID2")" 'odendi|kapida ara|7' "not kaydedildi, bu arada gelen ödeme silinmedi"
+kaydet "$SID2" 'onceki=odeme_bekliyor&durum=iptal'
+ok "$(satir "$SID2")" 'odendi|kapida ara|7' "eski sayfadan iptal, yeni ödenen siparişi iptal etmez"
+kaydet "$SID2" 'onceki=odendi&durum=odeme_bekliyor'
+ok "$(satir "$SID2")" 'odendi|kapida ara|7' "ödenmiş sipariş yeniden ödeme bekler yapılamaz"
+kaydet "$SID2" 'onceki=odendi&durum=hazirlaniyor'
+ok "$(sql "SELECT durum FROM siparisler WHERE id=$SID2")" hazirlaniyor "ödenmiş sipariş hazırlanıyor yapıldı"
 sql "DELETE FROM yoneticiler WHERE kullanici_adi='akistesti'"
 rm -f "$K3"
 

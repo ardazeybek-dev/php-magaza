@@ -43,16 +43,29 @@ if ($siparis !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     }
     if ($islem === 'kaydet') {
         $durum = (string) ($_POST['durum'] ?? '');
+        // Sayfa açıkken ödeme gelmiş olabilir: seçime dokunulmadıysa sipariş şimdiki durumunda kalır.
+        $onceki = (string) ($_POST['onceki'] ?? $siparis['durum']);
+        if ($durum === $onceki) {
+            $durum = $siparis['durum'];
+        }
+        $odenmemis = $siparis['odeme_zamani'] === null && in_array($siparis['durum'], ['odeme_bekliyor', 'iptal'], true);
         $takipAdres = trim((string) ($_POST['takip_adresi'] ?? ''));
         if (!isset(SIPARIS_DURUMLARI[$durum])) {
             bildirim('Geçersiz durum.', 'hata');
-        } elseif ($durum === 'odendi' && $siparis['durum'] === 'odeme_bekliyor') {
-            bildirim('Ödeme alındıysa "Ödeme alındı" düğmesini kullanın, stok da düşsün.', 'hata');
+        } elseif ($durum !== $siparis['durum'] && $onceki !== $siparis['durum']) {
+            bildirim('Siz sayfadayken siparişin durumu "' . SIPARIS_DURUMLARI[$siparis['durum']] . '" oldu, kaydedilmedi. Güncel hâline bakıp yeniden deneyin.', 'hata');
+        } elseif ($odenmemis && in_array($durum, ['odendi', 'hazirlaniyor', 'kargoda', 'teslim'], true)) {
+            bildirim($siparis['durum'] === 'iptal'
+                ? 'Bu siparişin ödemesi alınmamıştı. Önce "Ödeme bekleniyor" yapıp kaydedin, sonra "Ödeme alındı" düğmesini kullanın, stok da düşsün.'
+                : 'Ödeme alındıysa "Ödeme alındı" düğmesini kullanın, stok da düşsün.', 'hata');
+        } elseif ($durum === 'odeme_bekliyor' && $siparis['odeme_zamani'] !== null) {
+            bildirim('Ödemesi alınmış sipariş yeniden "Ödeme bekleniyor" yapılamaz, stok ikinci kez düşerdi.', 'hata');
         } elseif ($takipAdres !== '' && !preg_match('~^https?://\S+$~i', $takipAdres)) {
             bildirim('Takip adresi https:// ile başlamalı.', 'hata');
         } else {
-            vt()->prepare('UPDATE siparisler SET durum = ?, kargo_firma = ?, takip_no = ?, takip_adresi = ?, panel_notu = ? WHERE id = ?')->execute([
-                $durum, mb_substr(trim((string) ($_POST['kargo_firma'] ?? '')), 0, 60), mb_substr(trim((string) ($_POST['takip_no'] ?? '')), 0, 60),
+            // Son denetim veritabanında: bu satırla okuma arasında gelen ödeme de ezilmez.
+            vt()->prepare('UPDATE siparisler SET durum = IF(durum = ?, ?, durum), kargo_firma = ?, takip_no = ?, takip_adresi = ?, panel_notu = ? WHERE id = ?')->execute([
+                $siparis['durum'], $durum, mb_substr(trim((string) ($_POST['kargo_firma'] ?? '')), 0, 60), mb_substr(trim((string) ($_POST['takip_no'] ?? '')), 0, 60),
                 mb_substr($takipAdres, 0, 300), mb_substr(trim((string) ($_POST['panel_notu'] ?? '')), 0, 5000), $id,
             ]);
             $odenmisti = in_array($siparis['durum'], ['odendi', 'hazirlaniyor', 'kargoda', 'teslim'], true);
@@ -163,6 +176,7 @@ if ($siparis !== null):
   <?= csrf_alan() ?>
   <fieldset>
     <legend>Durum ve kargo</legend>
+    <input type="hidden" name="onceki" value="<?= e($siparis['durum']) ?>">
     <div class="alan"><label for="durum">Durum</label><select id="durum" name="durum"><?php foreach (SIPARIS_DURUMLARI as $kod => $ad): ?><option value="<?= e($kod) ?>"<?= $kod === $siparis['durum'] ? ' selected' : '' ?>><?= e($ad) ?></option><?php endforeach; ?></select></div>
     <div class="alan"><label for="kargo_firma">Kargo firması</label><input id="kargo_firma" name="kargo_firma" maxlength="60" value="<?= e($siparis['kargo_firma']) ?>"></div>
     <div class="alan"><label for="takip_no">Takip numarası</label><input id="takip_no" name="takip_no" maxlength="60" value="<?= e($siparis['takip_no']) ?>"><p class="yardim">Müşteri sipariş sayfasında görür.</p></div>
