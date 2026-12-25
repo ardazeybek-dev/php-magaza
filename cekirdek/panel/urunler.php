@@ -271,7 +271,7 @@ if ($kayit !== null):
 <ul class="liste">
 <?php $oncekiSatis = ''; foreach ($liste as $u): ?>
   <?php if (horeca_acik() && $u['satis'] !== $oncekiSatis): $oncekiSatis = $u['satis']; ?><li class="grup-baslik" data-grup><?= $u['satis'] === 'horeca' ? 'HORECA (fiyatsız)' : 'Perakende' ?></li><?php endif; ?>
-  <li class="satir" data-urun data-ad="<?= e(mb_strtolower($u['ad'] . ' ' . $u['kod'])) ?>" data-kategori="<?= (int) $u['kategori_id'] ?>">
+  <li class="satir" data-urun data-ad="<?= e($u['ad'] . ' ' . $u['kod']) ?>" data-kategori="<?= (int) $u['kategori_id'] ?>">
     <div class="satir-gorsel"><?= isset($kapak[(int) $u['id']]) ? gorsel_html($kapak[(int) $u['id']], '', ['kucuk' => true]) : '' ?></div>
     <div class="satir-metin">
       <strong><?= e($u['ad']) ?></strong>
