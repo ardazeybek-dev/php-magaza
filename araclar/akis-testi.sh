@@ -12,6 +12,8 @@ sql() { MSYS_NO_PATHCONV=1 docker compose exec -T vt sh -c "mariadb -N -uroot -p
 # Sayfa önce değişkene alınır: "curl | head" boruyu erken kapatırsa curl çerez dosyasını yazamadan biter.
 csrf_oku() { local s; s=$(curl -s -b "$1" -c "$1" "$A$2"); printf '%s' "$s" | grep -o 'name="csrf" value="[a-f0-9]*"' | head -1 | sed 's/.*value="//;s/"//'; }
 csrf() { csrf_oku "$K" "$1"; }
+# Ödeme sayfasından csrf ile müşterinin gördüğü özetin izini birlikte alır.
+odeme_alanlari() { local s; s=$(curl -s -b "$K" -c "$K" "$A/odeme"); printf 'csrf=%s&ozet=%s' "$(printf '%s' "$s" | sed -n 's/.*name="csrf" value="\([a-f0-9]*\)".*/\1/p' | head -1)" "$(printf '%s' "$s" | sed -n 's/.*name="ozet" value="\([a-f0-9]*\)".*/\1/p' | head -1)"; }
 
 URUN=$(sql "SELECT id FROM urunler WHERE slug='cilek-receli-380-gr'")
 sql "UPDATE urunler SET stok = 10 WHERE id = $URUN"
@@ -24,10 +26,10 @@ ok "$(curl -s -o /dev/null -w '%{http_code}' -b "$K" -c "$K" -d "csrf=yanlis&isl
 ok "$(curl -s -b "$K" "$A/sepet" | grep -c '630 TL')" 2 "sepette ara toplam 630 TL (eşik altı, kargo var)"
 
 echo "2) Ödeme formu"
-T=$(csrf /odeme)
-ok "$(curl -s -b "$K" -c "$K" -d "csrf=$T&ad_soyad=Test+Kisi&eposta=t%C3%BCrk%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=bireysel&fatura_ayni=1&odeme=kart&sozlesme=1" "$A/odeme" | grep -c 'Türkçe harf')" 1 "Türkçe harfli e-posta reddedildi"
-ok "$(curl -s -b "$K" -c "$K" -d "csrf=$T&ad_soyad=Test+Kisi&eposta=test%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=bireysel&fatura_ayni=1&odeme=kart" "$A/odeme" | grep -c 'id="sozlesme-hata"')" 1 "sözleşme onaysız reddedildi"
-YER=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$K" -c "$K" -d "csrf=$T&ad_soyad=Test+Kisi&eposta=test%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=kurumsal&fatura_ad=Deneme+Ltd&vergi_dairesi=Ankara&vergi_no=1234567890&fatura_ayni=1&odeme=kart&sozlesme=1" "$A/odeme")
+T=$(odeme_alanlari)
+ok "$(curl -s -b "$K" -c "$K" -d "$T&ad_soyad=Test+Kisi&eposta=t%C3%BCrk%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=bireysel&fatura_ayni=1&odeme=kart&sozlesme=1" "$A/odeme" | grep -c 'Türkçe harf')" 1 "Türkçe harfli e-posta reddedildi"
+ok "$(curl -s -b "$K" -c "$K" -d "$T&ad_soyad=Test+Kisi&eposta=test%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=bireysel&fatura_ayni=1&odeme=kart" "$A/odeme" | grep -c 'id="sozlesme-hata"')" 1 "sözleşme onaysız reddedildi"
+YER=$(curl -s -o /dev/null -w '%{redirect_url}' -b "$K" -c "$K" -d "$T&ad_soyad=Test+Kisi&eposta=test%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=kurumsal&fatura_ad=Deneme+Ltd&vergi_dairesi=Ankara&vergi_no=1234567890&fatura_ayni=1&odeme=kart&sozlesme=1" "$A/odeme")
 NO=$(echo "$YER" | sed -n 's/.*no=\([A-Z0-9]*\).*/\1/p')
 ok "$(echo "$YER" | grep -c '/odeme/ode?no=KD')" 1 "sipariş oluştu, ödeme sayfasına gidiyor ($NO)"
 ok "$(sql "SELECT CONCAT(durum,'|',toplam,'|',kargo,'|',fatura_tur) FROM siparisler WHERE no='$NO'")" 'odeme_bekliyor|755.00|125.00|kurumsal' "sipariş satırı doğru (630 + 125 kargo)"
@@ -112,6 +114,33 @@ kaydet "$SID2" 'onceki=odendi&durum=hazirlaniyor'
 ok "$(sql "SELECT durum FROM siparisler WHERE id=$SID2")" hazirlaniyor "ödenmiş sipariş hazırlanıyor yapıldı"
 sql "DELETE FROM yoneticiler WHERE kullanici_adi='akistesti'"
 rm -f "$K3"
+
+echo "8) Müşteri özeti okurken sepet değişirse"
+FORM='ad_soyad=Test+Kisi&eposta=ozet%40ornek.com&telefon=05321234567&il=Ankara&ilce=Merkez&adres=Deneme+mah.+1+sok.+no+2&fatura_tur=bireysel&fatura_ayni=1&odeme=kart&sozlesme=1'
+FIYAT=$(sql "SELECT fiyat FROM urunler WHERE id = $URUN")
+siparis_say() { sql "SELECT COUNT(*) FROM siparisler WHERE eposta='ozet@ornek.com'"; }
+sql "DELETE FROM siparisler WHERE eposta='ozet@ornek.com'"
+sql "UPDATE urunler SET stok = 5 WHERE id = $URUN"
+curl -s -o /dev/null -b "$K" -c "$K" -d "csrf=$(csrf /sepet)&islem=ekle&urun=$URUN&adet=3" "$A/sepet"
+T=$(odeme_alanlari)
+sql "UPDATE urunler SET fiyat = fiyat + 50 WHERE id = $URUN"
+S=$(curl -s -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme")
+ok "$(siparis_say)" 0 "fiyat değişince eski özetle sipariş yazılmadı"
+ok "$(echo "$S" | grep -c 'Sepetiniz az önce değişti')" 1 "müşteriye sepetin değiştiği söylendi"
+T=$(odeme_alanlari)
+sql "UPDATE urunler SET stok = 2 WHERE id = $URUN"
+S=$(curl -s -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme")
+ok "$(siparis_say)" 0 "stok azalınca eksik adetle sipariş yazılmadı"
+ok "$(echo "$S" | grep -c 'stokta 2 adet kaldı')" 1 "kalan adet yazıyor"
+T=$(odeme_alanlari)
+curl -s -o /dev/null -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme"
+ok "$(siparis_say)" 1 "güncel özet onaylanınca sipariş yazıldı"
+T=$(odeme_alanlari)
+sql "UPDATE urunler SET stok = 0 WHERE id = $URUN"
+curl -s -o /dev/null -b "$K" -c "$K" -d "$T&$FORM" "$A/odeme"
+ok "$(curl -s -b "$K" -c "$K" "$A/sepet" | grep -c 'Satıştan kalkan ürünler sepetinizden çıkarıldı')" 1 "biten ürün sepetten düşünce nedeni yazıyor"
+sql "UPDATE urunler SET fiyat = $FIYAT WHERE id = $URUN"
+sql "DELETE FROM siparisler WHERE eposta='ozet@ornek.com'"
 
 sql "UPDATE urunler SET stok = NULL WHERE id = $URUN"
 rm -f "$K" "$K2"
