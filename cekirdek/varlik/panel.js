@@ -105,12 +105,16 @@
   // Ürün listesi: arama ve kategori süzgeci
   var ara = document.getElementById('urun-ara');
   var kat = document.getElementById('urun-kategori');
+  // "SIVI", "sıvı" ve "sivi" aynı ürünü bulsun: küçük harf, aksansız.
+  function sade(m) {
+    return m.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').trim();
+  }
   function suz() {
-    var q = ara ? ara.value.toLocaleLowerCase('tr').trim() : '';
+    var q = ara ? sade(ara.value) : '';
     var k = kat ? kat.value : '';
     var gorunen = 0;
     document.querySelectorAll('[data-urun]').forEach(function (s) {
-      var uygun = (!q || s.dataset.ad.indexOf(q) !== -1) && (!k || s.dataset.kategori === k);
+      var uygun = (!q || sade(s.dataset.ad).indexOf(q) !== -1) && (!k || s.dataset.kategori === k);
       s.hidden = !uygun;
       if (uygun) gorunen++;
     });
