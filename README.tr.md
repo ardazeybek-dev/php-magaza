@@ -42,7 +42,7 @@ docker compose exec -u www-data php php araclar/yonetici.php admin parolaniz
 
 Mağaza: http://localhost:8201 — Panel: http://localhost:8201/yonetim
 
-Uçtan uca test (sepet → sipariş → ödeme bildirimi → e-posta/SMS → HORECA, 31 kontrol):
+Uçtan uca test (sepet → sipariş → ödeme bildirimi → e-posta/SMS → HORECA, 35 kontrol):
 
 ```bash
 bash araclar/akis-testi.sh

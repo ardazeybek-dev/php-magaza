@@ -340,6 +340,11 @@ function siparis_odendi(int $id, string $kayit): bool
             $vt->rollBack();
             return false;
         }
+        // Satırlar kilitlenir: aynı ürünü aynı anda ödeyen iki müşteriden ikincisi güncel stoğu görür.
+        $e = $vt->prepare('SELECT k.ad, SUM(k.adet) AS adet, u.stok FROM siparis_kalemleri k JOIN urunler u ON u.id = k.urun_id
+            WHERE k.siparis_id = ? AND u.stok IS NOT NULL GROUP BY u.id, k.ad, u.stok ORDER BY u.id FOR UPDATE');
+        $e->execute([$id]);
+        $eksikler = array_filter($e->fetchAll(), static fn (array $k): bool => (int) $k['adet'] > (int) $k['stok']);
         $vt->prepare('UPDATE urunler u JOIN siparis_kalemleri k ON k.urun_id = u.id
             SET u.stok = IF(u.stok > k.adet, u.stok - k.adet, 0) WHERE k.siparis_id = ? AND u.stok IS NOT NULL')->execute([$id]);
         $vt->commit();
@@ -351,6 +356,11 @@ function siparis_odendi(int $id, string $kayit): bool
     $siparis = siparis_bul($id);
     if ($siparis !== null) {
         siparis_epostasi($siparis, 'alindi');
+        if ($eksikler !== []) {
+            // Sepetteki ürün ödeme bitene kadar başkasına satılmış: para alındı, ürün yetmiyor.
+            $liste = implode(', ', array_map(static fn (array $k): string => "{$k['ad']} ({$k['adet']} istendi, {$k['stok']} vardı)", $eksikler));
+            magaza_uyar('Stok yetmedi', $siparis['no'] . ' numaralı sipariş ödendi ama stok yetmiyor: ' . $liste . '. Müşteriye haber verin.');
+        }
     }
     return true;
 }
@@ -445,7 +455,9 @@ function uye_giris(string $eposta, string $parola): ?array
     $s = vt()->prepare('SELECT * FROM uyeler WHERE eposta = ?');
     $s->execute([mb_strtolower(trim($eposta))]);
     $uye = $s->fetch();
-    if (!$uye || !password_verify($parola, $uye['parola_ozeti'])) {
+    // Üye yoksa da aynı süreyi harca, yoksa yanıt süresi hangi e-postanın üye olduğunu söyler.
+    $dogru = password_verify($parola, $uye['parola_ozeti'] ?? bos_parola_ozeti());
+    if (!$uye || !$dogru) {
         giris_hatasi_kaydet($ip);
         return null;
     }

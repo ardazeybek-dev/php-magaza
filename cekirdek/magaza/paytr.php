@@ -117,6 +117,10 @@ function paytr_bildirim_isle(array $p): string
         return 'OK';
     }
     $islendi = siparis_odendi((int) $siparis['id'], 'PayTR ' . ($p['payment_type'] ?? 'card') . ($test ? ' test' : '') . ' tutar ' . $tutar);
+    if (!$islendi) {
+        // Aynı bildirim iki kez aynı anda gelmiş olabilir: durum yeniden okunur.
+        $siparis = siparis_bul((int) $siparis['id']) ?? $siparis;
+    }
     if (!$islendi && $siparis['durum'] !== 'odendi' && $siparis['durum'] !== 'hazirlaniyor' && $siparis['durum'] !== 'kargoda' && $siparis['durum'] !== 'teslim') {
         // Örneğin panelden iptal edilmiş siparişe sonradan ödeme geldi: para alındı, kimse görmezse kaybolur.
         magaza_uyar('İptal edilmiş siparişe ödeme geldi', $oid . ' numaralı sipariş "' . (SIPARIS_DURUMLARI[$siparis['durum']] ?? $siparis['durum']) . '" durumundayken ' . fiyat_yaz($siparis['toplam']) . ' ödendi. Siparişi kontrol edin; göndermeyecekseniz PayTR panelinden iade edin.');

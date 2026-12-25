@@ -55,7 +55,10 @@ if ($siparis !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 $durum, mb_substr(trim((string) ($_POST['kargo_firma'] ?? '')), 0, 60), mb_substr(trim((string) ($_POST['takip_no'] ?? '')), 0, 60),
                 mb_substr($takipAdres, 0, 300), mb_substr(trim((string) ($_POST['panel_notu'] ?? '')), 0, 5000), $id,
             ]);
-            bildirim('Kaydedildi.');
+            $odenmisti = in_array($siparis['durum'], ['odendi', 'hazirlaniyor', 'kargoda', 'teslim'], true);
+            bildirim($odenmisti && in_array($durum, ['iptal', 'iade'], true)
+                ? 'Kaydedildi. Stok kendiliğinden artmaz: ürün yeniden satılacaksa adedini Ürünler ekranından artırın.'
+                : 'Kaydedildi.');
             if ($durum === 'kargoda' && $siparis['durum'] !== 'kargoda' && ($guncel = siparis_bul($id)) !== null) {
                 // Elle kargoya verilen siparişte de müşteri takip bilgisini e-postayla alır.
                 siparis_epostasi($guncel, 'kargoda');

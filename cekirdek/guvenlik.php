@@ -187,13 +187,19 @@ function giris_hatasi_kaydet(string $ip): void
     vt()->exec('DELETE FROM giris_denemeleri WHERE zaman < NOW() - INTERVAL 1 DAY');
 }
 
+/** Hiçbir parolayla eşleşmeyen özet. Maliyeti PASSWORD_DEFAULT ile aynıdır (PHP 8.4'te 10'dan 12'ye çıktı). */
+function bos_parola_ozeti(): string
+{
+    return '$2y$' . (PHP_VERSION_ID >= 80400 ? '12' : '10') . '$' . str_repeat('.', 53);
+}
+
 /** Başarılıysa true. Kullanıcı yoksa da aynı süreyi harcar. */
 function giris_yap(string $kullanici, string $parola): bool
 {
     $s = vt()->prepare('SELECT id, parola_ozeti FROM yoneticiler WHERE kullanici_adi = ?');
     $s->execute([$kullanici]);
     $y = $s->fetch();
-    $ozet = $y['parola_ozeti'] ?? '$2y$10$usesomesillystringforsalt$.................................';
+    $ozet = $y['parola_ozeti'] ?? bos_parola_ozeti();
     $dogru = password_verify($parola, $ozet);
     if ($y === false || !$dogru) {
         return false;

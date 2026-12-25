@@ -1,5 +1,7 @@
 # php-magaza — E-commerce store in plain PHP
 
+[![CI](https://github.com/ardazeybek-dev/php-magaza/actions/workflows/ci.yml/badge.svg)](https://github.com/ardazeybek-dev/php-magaza/actions/workflows/ci.yml)
+
 A complete online store with an admin panel, written in **plain PHP 8.2 + PDO + MariaDB**, with no framework and no Composer packages. It includes card payment, cargo labels, email, SMS and a B2B (HORECA) catalog.
 
 The `demo/` site is a made-up jar shop ("Kavanoz Dükkânı"). All of its products, prices and company details are examples.
@@ -46,7 +48,7 @@ docker compose exec -u www-data php php araclar/yonetici.php admin your-password
 
 Store: http://localhost:8201 — Admin: http://localhost:8201/yonetim
 
-End-to-end test (cart → order → payment notification → email/SMS → HORECA, 31 checks):
+End-to-end test (cart → order → payment notification → email/SMS → HORECA, 35 checks):
 
 ```bash
 bash araclar/akis-testi.sh
